@@ -9,6 +9,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -18,11 +19,24 @@ import java.util.List;
 @RestControllerAdvice
 public class ExceptionHandlerConfig {
 
-    // Maneja excepciones cuando un recurso no es encontrado (404)
+    // Maneja rutas o recursos estáticos no encontrados (404)
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFoundException(
+            NoResourceFoundException ex, HttpServletRequest request) {
+        ErrorResponse errorResponse = new ErrorResponse(
+                ZonedDateTime.now(),
+                HttpStatus.NOT_FOUND.value(),
+                HttpStatus.NOT_FOUND.getReasonPhrase(),
+                "Recurso o ruta no encontrada: " + request.getRequestURI(),
+                request.getRequestURI()
+        );
+        return new ResponseEntity<>(errorResponse, HttpStatus.NOT_FOUND);
+    }
+
+    // Maneja excepciones cuando un recurso de negocio no es encontrado (404)
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> handleRecursoNoEncontradoException(
             RecursoNoEncontradoException ex, HttpServletRequest request) {
-        // Crea respuesta de error con código 404 y mensaje personalizado
         ErrorResponse errorResponse = new ErrorResponse(
                 ZonedDateTime.now(),
                 HttpStatus.NOT_FOUND.value(),
@@ -30,7 +44,6 @@ public class ExceptionHandlerConfig {
                 ex.getMessage(),
                 request.getRequestURI()
         );
-        // Retorna respuesta con estado HTTP 404
         return new ResponseEntity<>(errorResponse, HttpStatus.NOT_FOUND);
     }
 
@@ -38,7 +51,6 @@ public class ExceptionHandlerConfig {
     @ExceptionHandler(SaldoNoDisponibleException.class)
     public ResponseEntity<ErrorResponse> handleSaldoNoDisponibleException(
             SaldoNoDisponibleException ex, HttpServletRequest request) {
-        // Crea respuesta de error con código 400 para saldo insuficiente
         ErrorResponse errorResponse = new ErrorResponse(
                 ZonedDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -46,7 +58,6 @@ public class ExceptionHandlerConfig {
                 ex.getMessage(),
                 request.getRequestURI()
         );
-        // Retorna respuesta con estado HTTP 400
         return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
     }
 
@@ -55,14 +66,11 @@ public class ExceptionHandlerConfig {
     public ResponseEntity<ErrorResponse> handleValidationExceptions(
             MethodArgumentNotValidException ex, HttpServletRequest request) {
 
-        // Obtiene los errores de validación del binding result
         BindingResult result = ex.getBindingResult();
         List<FieldError> fieldErrors = result.getFieldErrors();
 
-        // Procesa los errores de campo y crea la respuesta
         ErrorResponse errorResponse = processFieldErrors(fieldErrors, request);
 
-        // Retorna respuesta con estado HTTP 400
         return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
     }
 
@@ -71,7 +79,6 @@ public class ExceptionHandlerConfig {
     public ResponseEntity<ErrorResponse> handleConstraintViolationException(
             ConstraintViolationException ex, HttpServletRequest request) {
 
-        // Crea respuesta base para errores de validación de restricciones
         ErrorResponse errorResponse = new ErrorResponse(
                 ZonedDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -80,16 +87,12 @@ public class ExceptionHandlerConfig {
                 request.getRequestURI()
         );
 
-        // Procesa cada violación y extrae el nombre del campo
         ex.getConstraintViolations().forEach(violation -> {
             String field = violation.getPropertyPath().toString();
-            // Obtiene solo el nombre del campo (última parte del path)
             field = field.substring(field.lastIndexOf('.') + 1);
-            // Agrega el error a la lista de errores de validación
             errorResponse.getErrors().add(new ErrorResponse.ValidationError(field, violation.getMessage()));
         });
 
-        // Retorna respuesta con estado HTTP 400
         return new ResponseEntity<>(errorResponse, HttpStatus.BAD_REQUEST);
     }
 
@@ -97,21 +100,18 @@ public class ExceptionHandlerConfig {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(
             Exception ex, HttpServletRequest request) {
-        // Crea respuesta de error interno del servidor
         ErrorResponse errorResponse = new ErrorResponse(
                 ZonedDateTime.now(),
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(),
-                "Error interno del servidor: " + ex.getMessage(),
+                "Error interno del servidor",
                 request.getRequestURI()
         );
-        // Retorna respuesta con estado HTTP 500
         return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
-    // Metodo auxiliar que procesa errores de validación de campos
+    // Método auxiliar que procesa errores de validación de campos
     private ErrorResponse processFieldErrors(List<FieldError> fieldErrors, HttpServletRequest request) {
-        // Crea respuesta base para errores de validación
         ErrorResponse errorResponse = new ErrorResponse(
                 ZonedDateTime.now(),
                 HttpStatus.BAD_REQUEST.value(),
@@ -120,17 +120,12 @@ public class ExceptionHandlerConfig {
                 request.getRequestURI()
         );
 
-        // Crea lista para almacenar errores de validación
         List<ErrorResponse.ValidationError> validationErrors = new ArrayList<>();
-        // Itera sobre cada error de campo
         for (FieldError fieldError : fieldErrors) {
-            // Agrega error con nombre de campo y mensaje a la lista
             validationErrors.add(new ErrorResponse.ValidationError(fieldError.getField(), fieldError.getDefaultMessage()));
         }
 
-        // Establece la lista de errores en la respuesta
         errorResponse.setErrors(validationErrors);
-        // Retorna la respuesta de error procesada
         return errorResponse;
     }
 }
